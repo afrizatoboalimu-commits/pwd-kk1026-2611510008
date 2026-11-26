@@ -247,3 +247,29 @@ footer p {
     display: none;
   }
 }
+/* Kartu Daftar Kontak (Tersusun ke Bawah) */
+#hasilKontak {
+  margin-top: 24px;
+}
+
+.contact-card {
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-left: 4px solid #003366;
+  padding: 16px;
+  margin-bottom: 16px;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.contact-card h4 {
+  margin: 0 0 10px 0;
+  color: #003366;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 6px;
+}
+
+.contact-card p {
+  margin: 8px 0;
+  line-height: 1.5;
+}

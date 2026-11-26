@@ -3,6 +3,30 @@
 session_start();
 
 require_once("fungsi.php"); #Penggunaan require_once() memastikan berkas tersebut tersedia dan tidak dimuat berulang kali.
+require_once("koneksi.php"); #Memuat koneksi basis data MySQLi (RPS Pertemuan 11)
+
+// P9: Memproses data formulir dan menyimpannya ke dalam session.
+if ($_SERVER["REQUEST_METHOD"] === "POST") {
+	// ... (Biarkan seluruh isi blok POST P9 Anda tetap seperti semula) ...
+}
+
+// P11: Operasi READ pada tbl_kontak_2611510008 menggunakan kueri SELECT
+$sqlKontak = "SELECT id, nama, email, semester, tanggal, jenis_pesan, minat, prodi, pesan FROM tbl_kontak_2611510008 ORDER BY id DESC";
+$resultKontak = mysqli_query($conn, $sqlKontak);
+
+$errorQueryKontak = "";
+$daftarKontak = [];
+
+if (!$resultKontak) {
+	// Penanganan kondisi kegagalan kueri SELECT (RPS P11)
+	$errorQueryKontak = "Gagal mengambil data kontak: " . mysqli_error($conn);
+} else {
+	// Pengambilan hasil kueri sebagai larik asosiatif menggunakan mysqli_fetch_assoc()
+	while ($row = mysqli_fetch_assoc($resultKontak)) {
+		$daftarKontak[] = $row;
+	}
+	mysqli_free_result($resultKontak);
+}
 
 // P9: Memproses data formulir dan menyimpannya ke dalam session.
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
@@ -262,50 +286,45 @@ $teknologiWeb = ["HTML", "CSS", "JavaScript", "PHP", "MySQL"];
 			</form>
 
 			<?php if (isset($_SESSION["form_data"])): ?>
-				<?php
-				// Larik asosiatif untuk menghubungkan nama field dengan label.
-				/*
-				kunci larik tidak harus berupa angka. 
-				Kunci dapat berupa teks yang memiliki makna tertentu.
-				*/
-				$labelMap = [
-					"nama"        => "Nama Lengkap",
-					"email"       => "Email",
-					"semester"    => "Semester",
-					"tanggal"     => "Tanggal Kunjungan",
-					"jenis_pesan" => "Jenis Pesan",
-					"prodi"       => "Program Studi",
-				];
-				?>
-				<article id="hasilKontak" class="submission-result" aria-live="polite">
-					<h3>Data Formulir yang Dikirim</h3>
-
-					<?php foreach ($labelMap as $key => $label): ?>
-						<p><strong><?= bersihkan($label); ?>:</strong> <?= bersihkan($_SESSION["form_data"][$key]); ?></p>
-					<?php endforeach; ?>
-
-					<?php
-					/*
-						$key untuk mendapatkan kunci larik.
-						$label untuk mendapatkan nilai larik.
-						$key untuk mengakses data formulir pada $_SESSION["form_data"].
-					*/
-					?>
-
-					<p><strong>Topik yang Diminati:</strong></p>
-					<?php if (count($_SESSION["form_data"]["minat"]) > 0): ?>
-						<ul>
-							<?php foreach ($_SESSION["form_data"]["minat"] as $topik): ?>
-								<li><?= bersihkan($topik); ?></li>
-							<?php endforeach; ?>
-						</ul>
-					<?php else: ?>
-						<p>Belum ada topik yang dipilih.</p>
-					<?php endif; ?>
-
+				<article id="hasilSession" class="submission-result" aria-live="polite" style="margin-top: 16px;">
+					<h3>Data Formulir</h3>
+					<p><strong>Nama Lengkap:</strong> <?= bersihkan($_SESSION["form_data"]["nama"]); ?></p>
+					<p><strong>Email:</strong> <?= bersihkan($_SESSION["form_data"]["email"]); ?></p>
+					<p><strong>Semester:</strong> <?= bersihkan($_SESSION["form_data"]["semester"]); ?></p>
+					<p><strong>Tanggal Kunjungan:</strong> <?= bersihkan($_SESSION["form_data"]["tanggal"]); ?></p>
+					<p><strong>Jenis Pesan:</strong> <?= bersihkan($_SESSION["form_data"]["jenis_pesan"]); ?></p>
+					<p><strong>Topik yang Diminati:</strong> <?= bersihkan(implode(", ", $_SESSION["form_data"]["minat"])); ?></p>
+					<p><strong>Program Studi:</strong> <?= bersihkan($_SESSION["form_data"]["prodi"]); ?></p>
 					<p><strong>Pesan:</strong> <?= nl2br(bersihkan($_SESSION["form_data"]["pesan"])); ?></p>
 				</article>
 			<?php endif; ?>
+
+			<!-- P11: Menampilkan data dari tbl_kontak_2611510008 tersusun ke bawah seperti Data Formulir -->
+			<section id="hasilKontak" aria-live="polite">
+				<h3>Daftar Pesan Kontak (Basis Data)</h3>
+
+				<?php if ($errorQueryKontak !== ""): ?>
+					<p class="form-feedback-error"><?= bersihkan($errorQueryKontak); ?></p>
+				<?php elseif (count($daftarKontak) === 0): ?>
+					<p>Belum ada data kontak yang tersedia di dalam basis data.</p>
+				<?php else: ?>
+					<?php $no = 1; ?>
+					<?php foreach ($daftarKontak as $kontak): ?>
+						<article class="submission-result contact-card">
+							<h4>Data Kontak #<?= $no++; ?></h4>
+							<p><strong>Nama Lengkap:</strong> <?= bersihkan($kontak["nama"]); ?></p>
+							<p><strong>Email:</strong> <?= bersihkan($kontak["email"]); ?></p>
+							<p><strong>Semester:</strong> <?= bersihkan((string) $kontak["semester"]); ?></p>
+							<p><strong>Tanggal Kunjungan:</strong> <?= bersihkan($kontak["tanggal"]); ?></p>
+							<p><strong>Jenis Pesan:</strong> <?= bersihkan($kontak["jenis_pesan"]); ?></p>
+							<p><strong>Topik yang Diminati:</strong> <?= bersihkan($kontak["minat"]); ?></p>
+							<p><strong>Program Studi:</strong> <?= bersihkan($kontak["prodi"]); ?></p>
+							<p><strong>Pesan:</strong> <?= nl2br(bersihkan($kontak["pesan"])); ?></p>
+						</article>
+					<?php endforeach; ?>
+				<?php endif; ?>
+			</section>
+			</article>
 		</section>
 	</main>
 
