@@ -7,7 +7,6 @@ require_once("koneksi.php"); #Memuat koneksi basis data MySQLi (RPS Pertemuan 11
 
 // P9: Memproses data formulir dan menyimpannya ke dalam session.
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
-	// ... (Biarkan seluruh isi blok POST P9 Anda tetap seperti semula) ...
 }
 
 // P11: Operasi READ pada tbl_kontak_2611510008 menggunakan kueri SELECT
@@ -44,17 +43,48 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 		$minat = [];
 	}
 
-	// Menyimpan semua data formulir ke dalam satu larik asosiatif di session.
-	$_SESSION["form_data"] = [
-		"nama"         => $nama,
-		"email"        => $email,
-		"semester"     => $semesterForm,
-		"tanggal"      => $tanggal,
-		"jenis_pesan"  => $jenisPesan,
-		"minat"        => $minat,
-		"prodi"        => $prodi,
-		"pesan"        => $pesan,
-	];
+	// Mengubah array checkbox minat menjadi string dipisahkan koma (misal: "HTML, CSS")
+	$minatString = implode(", ", $minat);
+	$semesterInt = (int) $semesterForm;
+
+	// 1. Perintah untuk simpan (INSERT) ke table tbl_kontak_2611510008
+	$sqlInsert = "INSERT INTO `tbl_kontak_2611510008` (`nama`, `email`, `semester`, `tanggal`, `jenis_pesan`, `minat`, `prodi`, `pesan`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+	$stmt = mysqli_prepare($conn, $sqlInsert);
+
+	if ($stmt) {
+		mysqli_stmt_bind_param(
+			$stmt,
+			"ssisssss",
+			$nama,
+			$email,
+			$semesterInt,
+			$tanggal,
+			$jenisPesan,
+			$minatString,
+			$prodi,
+			$pesan
+		);
+
+		// 2. Siapkan flash message berdasarkan hasil eksekusi
+		if (mysqli_stmt_execute($stmt)) {
+			$_SESSION["flash_message"] = [
+				"type" => "success",
+				"text" => "Data berhasil disimpan ke basis data."
+			];
+		} else {
+			$_SESSION["flash_message"] = [
+				"type" => "error",
+				"text" => "Gagal menyimpan data: " . mysqli_stmt_error($stmt)
+			];
+		}
+
+		mysqli_stmt_close($stmt);
+	} else {
+		$_SESSION["flash_message"] = [
+			"type" => "error",
+			"text" => "Gagal menyiapkan kueri: " . mysqli_error($conn)
+		];
+	}
 
 	// PRG: mengarahkan kembali ke halaman sebelum menghasilkan keluaran HTML.
 	header("Location: index.php#contact");
@@ -230,6 +260,19 @@ $teknologiWeb = ["HTML", "CSS", "JavaScript", "PHP", "MySQL"];
 			</p>
 
 			<form id="contactForm" class="js-contact-form" data-validation="contact" action="index.php" method="post" novalidate>
+
+				<?php if (isset($_SESSION["flash_message"])): ?>
+					<?php
+					$flashClass = ($_SESSION["flash_message"]["type"] === "success")
+						? "form-feedback-success"
+						: "form-feedback-error";
+					?>
+					<p class="<?= $flashClass; ?>" role="status" aria-live="polite">
+						<?= bersihkan($_SESSION["flash_message"]["text"]); ?>
+					</p>
+					<?php unset($_SESSION["flash_message"]); ?>
+				<?php endif; ?>
+
 				<div class="form-group">
 					<label for="nama">Nama Lengkap</label><br />
 					<input class="input-form" type="text" id="nama" name="nama" placeholder="Masukkan nama lengkap" minlength="3" maxlength="50" required />
