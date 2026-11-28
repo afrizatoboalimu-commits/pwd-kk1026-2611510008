@@ -1,2 +1,3 @@
-# pwd-kk1026-2611510008
-Repositori Pemrograman Web  Dasar Milik Afriza Hendriansyah
+pada peertmuan 5 saya melakukan :
+
+1. menyalin artefak pertemuan 04 untuk menjadi baseline p5
