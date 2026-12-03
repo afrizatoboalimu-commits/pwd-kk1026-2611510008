@@ -143,15 +143,17 @@ section {
   border: 1px solid #e6e6e6;
 }
 
-/* Bagian Kontak */
-#contact #seminar {
+/* Bagian Kontak & Seminar */
+#contact,
+#seminar {
   background-color: #f8fafc;
   border: 1px solid #cbd5e1;
   padding: 20px;
   margin: 0;
 }
 
-#contact h2 #seminar h2 {
+#contact h2,
+#seminar h2 {
   color: #003366;
   border-bottom: 2px solid #003366;
   padding-bottom: 6px;
@@ -163,7 +165,8 @@ section {
   margin: 12px 0;
 }
 
-#contact label #seminar label {
+#contact label,
+#seminar label {
   color: #1f2937;
   font-weight: bold;
 }
@@ -180,18 +183,107 @@ section {
   border: 1px solid #94a3b8;
 }
 
-#contact textarea #seminar textarea {
+#contact textarea,
+#seminar textarea {
   min-height: 80px;
   resize: vertical;
 }
 
-#contact button #seminar button {
+#contact button,
+#seminar button {
   background-color: #003366;
   color: #ffffff;
   font-weight: bold;
   padding: 8px 14px;
   margin: 8px 6px 0 0;
   border: 1px solid #003366;
+  cursor: pointer;
+}
+
+/* Flash Message */
+.form-feedback-error {
+  color: #c62828;
+  background-color: #ffebee;
+  border: 1px solid #ef9a9a;
+  padding: 10px 12px;
+  border-radius: 4px;
+  font-weight: bold;
+}
+
+.form-feedback-success {
+  color: #2e7d32;
+  background-color: #e8f5e9;
+  border: 1px solid #a5d6a7;
+  padding: 10px 12px;
+  border-radius: 4px;
+  font-weight: bold;
+}
+
+/* Kartu Daftar Peserta Seminar (Responsif Mobile & Desktop) */
+#daftarSeminar {
+  margin-top: 24px;
+}
+
+.seminar-card {
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-left: 4px solid #003366;
+  padding: 16px;
+  margin-bottom: 14px;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.seminar-card h4 {
+  margin: 0 0 10px 0;
+  color: #003366;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 6px;
+}
+
+.seminar-card p {
+  margin: 6px 0;
+  line-height: 1.5;
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.inline-delete-form {
+  display: inline;
+  margin: 0;
+  padding: 0;
+}
+
+.btn-edit,
+.btn-batal-edit {
+  display: inline-block;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: bold;
+  text-decoration: none;
+  border-radius: 4px;
+  background-color: #003366;
+  color: #ffffff;
+}
+
+.btn-batal-edit {
+  background-color: #64748b;
+  margin-top: 8px;
+}
+
+#seminar .btn-delete {
+  padding: 6px 12px;
+  font-size: 13px;
+  margin: 0;
+  border: none;
+  border-radius: 4px;
+  background-color: #c62828;
+  color: #ffffff;
   cursor: pointer;
 }
 
@@ -207,14 +299,6 @@ footer {
 
 footer p {
   margin: 0;
-}
-
-.form-feedback-error {
-  color: #c62828;
-}
-
-.form-feedback-success {
-  color: #2e7d32;
 }
 
 /* Layout untuk viewport yang lebih lebar */
@@ -234,7 +318,8 @@ footer p {
     grid-template-columns: 1fr 1fr;
   }
 
-  #contact #seminar {
+  #contact,
+  #seminar {
     grid-column: 1 / -1;
   }
 

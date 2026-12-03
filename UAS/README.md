@@ -22,3 +22,5 @@ pada UAS saya melakukan :
 11. menerapkan pola PRG (Post-Redirect-Get)
 12. menambahkan Flash Message & Old Data menggunakan SESSION untuk menampilkan notifikasi berhasil/gagal sekali muncul, serta menjaga isian form tidak hilang saat terjadi kesalahan input atau saat sedang mengedit data.
 13. menguji web setelah beberapa fitur dan metode ditambahkan dan hasilnya sesuai. data yang diisi melalui form masuk ke table didatabase yang dibuat, fitur ubah dan hapus berjalan dengan baik, pola PRG berjalan, dan flash messege muncul serta validasi muncul saat terjadi kesalahan.
+14. memperbarui style CSS pada form seminar teknologi dan tetap memperthankan style yang ada sebelumnya.
+15. melakukan pengujian terhadap keseluruhan fitur, tetap mempertahankan fitur yang lama dan fitur baru berajalan dengan baik.
