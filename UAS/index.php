@@ -246,7 +246,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 // =========================================================================
 // OPERASI READ DATA PENDAFTARAN SEMINAR DARI BASIS DATA
 // =========================================================================
-$sqlReadSeminar = "SELECT id, nama_peserta, nim_peserta, prodi_peserta, pilihan_seminar, alasan_seminar, created_at FROM `tbl_seminar_2611510008` ORDER BY id DESC";
+$sqlReadSeminar = "SELECT id, nama_peserta, nim_peserta, prodi_peserta, pilihan_seminar, alasan_seminar FROM `tbl_seminar_2611510008` ORDER BY id DESC";
 $resultReadSeminar = mysqli_query($conn, $sqlReadSeminar);
 
 $errorReadSeminar = "";

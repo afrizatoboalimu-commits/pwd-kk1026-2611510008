@@ -24,3 +24,5 @@ pada UAS saya melakukan :
 13. menguji web setelah beberapa fitur dan metode ditambahkan dan hasilnya sesuai. data yang diisi melalui form masuk ke table didatabase yang dibuat, fitur ubah dan hapus berjalan dengan baik, pola PRG berjalan, dan flash messege muncul serta validasi muncul saat terjadi kesalahan.
 14. memperbarui style CSS pada form seminar teknologi dan tetap memperthankan style yang ada sebelumnya.
 15. melakukan pengujian terhadap keseluruhan fitur, tetap mempertahankan fitur yang lama dan fitur baru berajalan dengan baik.
+16. terjadi eror karena saya lupa maenghapus kode created_at FROM yang tidak ada dalam database.
+17. memperbaiki eror dengan mengahpus kode created_at pada baris 249 pada index.html
