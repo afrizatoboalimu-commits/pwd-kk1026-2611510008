@@ -14,7 +14,7 @@
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
--- Dumping data for table db_pwd_2611510008.tbl_kontak_2611510008: ~6 rows (approximately)
+-- Dumping data for table db_pwd_2611510008.tbl_kontak_2611510008: ~5 rows (approximately)
 INSERT IGNORE INTO `tbl_kontak_2611510008` (`id`, `nama`, `email`, `semester`, `tanggal`, `jenis_pesan`, `minat`, `prodi`, `pesan`) VALUES
 	(1, 'Yohanes Setiawan Japriadi', 'ysetiawanj@atmaluhur.ac.id', 2, '2026-11-15', 'saran', 'HTML, CSS', 'TI', 'rajin-rajin lah belajar, jangan sampai menyesal kemudian atau ngeribetin dosen'),
 	(2, 'Andi', 'andi@example.com', 2, '2026-11-15', 'pertanyaan', 'HTML, CSS', 'TI', 'Saya ingin belajar pemrograman web.'),
@@ -22,7 +22,7 @@ INSERT IGNORE INTO `tbl_kontak_2611510008` (`id`, `nama`, `email`, `semester`, `
 	(4, 'Surya Abraham', 'ganteng@gmail.comm', 1, '2026-11-21', 'saran', 'HTML', 'TI', 'saya mau jadi pekebun sawit sukses'),
 	(5, 'alifia', 'cantik@gmail.comm', 5, '2026-12-01', 'pertanyaan', 'HTML', 'SI', 'saya mau jadi pekebun sawit sukses');
 
--- Dumping data for table db_pwd_2611510008.tbl_seminar_2611510008: ~0 rows (approximately)
+-- Dumping data for table db_pwd_2611510008.tbl_seminar_2611510008: ~4 rows (approximately)
 INSERT IGNORE INTO `tbl_seminar_2611510008` (`id`, `nama_peserta`, `nim_peserta`, `prodi_peserta`, `pilihan_seminar`, `alasan_seminar`) VALUES
 	(1, 'afriza', '2611510008', 'SI', 'Artificial Intelligence', 'ada sayang'),
 	(2, 'alif', '23376858879', 'SI', 'Data Analytics', 'ada ada saaja'),
