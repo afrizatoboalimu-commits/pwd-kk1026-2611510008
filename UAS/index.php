@@ -1,8 +1,222 @@
 <?php
 session_start();
 
-// P7: Memproses data formulir dan menyimpannya ke dalam session.
+require_once("fungsi.php");
+require_once("koneksi.php");
+
+// Mengambil flash message dan old data seminar dari session (sekali pakai)
+$flashSeminarSuccess = $_SESSION["flash_seminar_success"] ?? "";
+$flashSeminarError   = $_SESSION["flash_seminar_error"] ?? "";
+$oldSeminar          = $_SESSION["old_seminar"] ?? [];
+
+unset(
+	$_SESSION["flash_seminar_success"],
+	$_SESSION["flash_seminar_error"],
+	$_SESSION["old_seminar"]
+);
+
+// Menyiapkan mode Ubah (Edit) data seminar jika parameter ?edit_seminar=ID dikirim via GET
+$editSeminarId = 0;
+if (isset($_GET["edit_seminar"])) {
+	$editSeminarId = filter_var($_GET["edit_seminar"], FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]) ?: 0;
+
+	if ($editSeminarId > 0) {
+		$sqlGetSeminar = "SELECT id, nama_peserta, nim_peserta, prodi_peserta, pilihan_seminar, alasan_seminar FROM `tbl_seminar_2611510008` WHERE `id` = ?";
+		$stmtGet = mysqli_prepare($conn, $sqlGetSeminar);
+
+		if ($stmtGet) {
+			mysqli_stmt_bind_param($stmtGet, "i", $editSeminarId);
+			mysqli_stmt_execute($stmtGet);
+			$resultGet = mysqli_stmt_get_result($stmtGet);
+			$rowSeminarEdit = mysqli_fetch_assoc($resultGet);
+			mysqli_stmt_close($stmtGet);
+
+			if ($rowSeminarEdit) {
+				// Isi oldSeminar dari database apabila belum ada input gagal dari POST
+				if (empty($oldSeminar)) {
+					$oldSeminar = [
+						"id"              => (string) $rowSeminarEdit["id"],
+						"nama_peserta"    => $rowSeminarEdit["nama_peserta"],
+						"nim_peserta"     => $rowSeminarEdit["nim_peserta"],
+						"prodi_peserta"   => $rowSeminarEdit["prodi_peserta"],
+						"pilihan_seminar" => $rowSeminarEdit["pilihan_seminar"],
+						"alasan_seminar"  => $rowSeminarEdit["alasan_seminar"],
+					];
+				}
+			} else {
+				$_SESSION["flash_seminar_error"] = "Data pendaftaran seminar yang akan diubah tidak ditemukan.";
+				header("Location: index.php#seminar");
+				exit;
+			}
+		}
+	}
+}
+
+// Memproses permintaan POST (Form Kontak UTS & CRUD Seminar UAS)
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
+	$formType = trim((string) ($_POST["form_type"] ?? ""));
+
+	// =========================================================================
+	// 1. PEMROSESAN CRUD PENDAFTARAN SEMINAR TEKNOLOGI (CREATE, UPDATE, DELETE)
+	// =========================================================================
+	if ($formType === "seminar") {
+		$aksiSeminar = trim((string) ($_POST["aksi_seminar"] ?? "create"));
+
+		// --- OPERASI DELETE (POST dengan konfirmasi pengguna & Prepared Statement) ---
+		if ($aksiSeminar === "delete") {
+			$idHapus = filter_var($_POST["id"] ?? 0, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+
+			if (!$idHapus) {
+				$_SESSION["flash_seminar_error"] = "ID pendaftaran seminar tidak valid untuk dihapus.";
+			} else {
+				$sqlDelete = "DELETE FROM `tbl_seminar_2611510008` WHERE `id` = ?";
+				$stmtDelete = mysqli_prepare($conn, $sqlDelete);
+
+				if ($stmtDelete) {
+					mysqli_stmt_bind_param($stmtDelete, "i", $idHapus);
+
+					if (mysqli_stmt_execute($stmtDelete)) {
+						if (mysqli_stmt_affected_rows($stmtDelete) > 0) {
+							$_SESSION["flash_seminar_success"] = "Data pendaftaran seminar berhasil dihapus.";
+						} else {
+							$_SESSION["flash_seminar_error"] = "Data pendaftaran tidak ditemukan atau sudah dihapus.";
+						}
+					} else {
+						$_SESSION["flash_seminar_error"] = "Gagal menghapus data: " . mysqli_stmt_error($stmtDelete);
+					}
+					mysqli_stmt_close($stmtDelete);
+				} else {
+					$_SESSION["flash_seminar_error"] = "Gagal menyiapkan kueri hapus: " . mysqli_error($conn);
+				}
+			}
+
+			// Pola PRG setelah DELETE
+			header("Location: index.php#daftarSeminar");
+			exit;
+		}
+
+		// --- NORMALISASI & VALIDASI SISI PELADEN UNTUK CREATE & UPDATE ---
+		$idUpdate       = filter_var($_POST["id"] ?? 0, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]) ?: 0;
+		$namaPeserta    = trim((string) ($_POST["nama_peserta"] ?? ""));
+		$nimPeserta     = trim((string) ($_POST["nim_peserta"] ?? ""));
+		$prodiPeserta   = trim((string) ($_POST["prodi_peserta"] ?? ""));
+		$pilihanSeminar = trim((string) ($_POST["pilihan_seminar"] ?? ""));
+		$alasanSeminar  = trim((string) ($_POST["alasan_seminar"] ?? ""));
+
+		$daftarSeminarValid = ["Artificial Intelligence", "Web Development", "Cyber Security", "Data Analytics"];
+		$daftarProdiValid   = ["SI", "TI"];
+		$errorsSeminar      = [];
+
+		if (mb_strlen($namaPeserta) < 3 || mb_strlen($namaPeserta) > 50) {
+			$errorsSeminar[] = "Nama peserta wajib diisi 3 sampai 50 karakter.";
+		}
+		if (!preg_match('/^[0-9]{8,12}$/', $nimPeserta)) {
+			$errorsSeminar[] = "NIM wajib berupa angka 8 sampai 12 digit.";
+		}
+		if (!in_array($prodiPeserta, $daftarProdiValid, true)) {
+			$errorsSeminar[] = "Program studi tidak valid.";
+		}
+		if (!in_array($pilihanSeminar, $daftarSeminarValid, true)) {
+			$errorsSeminar[] = "Pilihan seminar tidak valid.";
+		}
+		if (mb_strlen($alasanSeminar) < 10 || mb_strlen($alasanSeminar) > 300) {
+			$errorsSeminar[] = "Alasan mengikuti seminar wajib diisi 10 sampai 300 karakter.";
+		}
+
+		$submittedSeminar = [
+			"id"              => ($aksiSeminar === "update" && $idUpdate > 0) ? (string) $idUpdate : "",
+			"nama_peserta"    => $namaPeserta,
+			"nim_peserta"     => $nimPeserta,
+			"prodi_peserta"   => $prodiPeserta,
+			"pilihan_seminar" => $pilihanSeminar,
+			"alasan_seminar"  => $alasanSeminar,
+		];
+
+		// Jika validasi gagal, simpan flash error & old data lalu redirect (PRG)
+		if (!empty($errorsSeminar)) {
+			$_SESSION["flash_seminar_error"] = implode(" ", $errorsSeminar);
+			$_SESSION["old_seminar"] = $submittedSeminar;
+
+			if ($aksiSeminar === "update" && $idUpdate > 0) {
+				header("Location: index.php?edit_seminar=" . $idUpdate . "#seminar");
+			} else {
+				header("Location: index.php#seminar");
+			}
+			exit;
+		}
+
+		// --- OPERASI UPDATE (Prepared Statement) ---
+		if ($aksiSeminar === "update" && $idUpdate > 0) {
+			$sqlUpdate = "UPDATE `tbl_seminar_2611510008` SET `nama_peserta` = ?, `nim_peserta` = ?, `prodi_peserta` = ?, `pilihan_seminar` = ?, `alasan_seminar` = ? WHERE `id` = ?";
+			$stmtUpdate = mysqli_prepare($conn, $sqlUpdate);
+
+			if ($stmtUpdate) {
+				mysqli_stmt_bind_param(
+					$stmtUpdate,
+					"sssssi",
+					$namaPeserta,
+					$nimPeserta,
+					$prodiPeserta,
+					$pilihanSeminar,
+					$alasanSeminar,
+					$idUpdate
+				);
+
+				if (mysqli_stmt_execute($stmtUpdate)) {
+					$_SESSION["flash_seminar_success"] = "Data pendaftaran seminar berhasil diperbarui.";
+					mysqli_stmt_close($stmtUpdate);
+					header("Location: index.php#seminar");
+					exit;
+				} else {
+					$_SESSION["flash_seminar_error"] = "Gagal memperbarui data seminar: " . mysqli_stmt_error($stmtUpdate);
+					$_SESSION["old_seminar"] = $submittedSeminar;
+					mysqli_stmt_close($stmtUpdate);
+					header("Location: index.php?edit_seminar=" . $idUpdate . "#seminar");
+					exit;
+				}
+			} else {
+				$_SESSION["flash_seminar_error"] = "Gagal menyiapkan kueri pembaruan: " . mysqli_error($conn);
+				$_SESSION["old_seminar"] = $submittedSeminar;
+				header("Location: index.php?edit_seminar=" . $idUpdate . "#seminar");
+				exit;
+			}
+		}
+
+		// --- OPERASI CREATE / INSERT (Prepared Statement) ---
+		$sqlInsert = "INSERT INTO `tbl_seminar_2611510008` (`nama_peserta`, `nim_peserta`, `prodi_peserta`, `pilihan_seminar`, `alasan_seminar`) VALUES (?, ?, ?, ?, ?)";
+		$stmtInsert = mysqli_prepare($conn, $sqlInsert);
+
+		if ($stmtInsert) {
+			mysqli_stmt_bind_param(
+				$stmtInsert,
+				"sssss",
+				$namaPeserta,
+				$nimPeserta,
+				$prodiPeserta,
+				$pilihanSeminar,
+				$alasanSeminar
+			);
+
+			if (mysqli_stmt_execute($stmtInsert)) {
+				$_SESSION["flash_seminar_success"] = "Pendaftaran seminar berhasil disimpan ke basis data.";
+			} else {
+				$_SESSION["flash_seminar_error"] = "Gagal menyimpan pendaftaran seminar: " . mysqli_stmt_error($stmtInsert);
+				$_SESSION["old_seminar"] = $submittedSeminar;
+			}
+			mysqli_stmt_close($stmtInsert);
+		} else {
+			$_SESSION["flash_seminar_error"] = "Gagal menyiapkan kueri penyimpanan: " . mysqli_error($conn);
+			$_SESSION["old_seminar"] = $submittedSeminar;
+		}
+
+		// Pola PRG setelah INSERT
+		header("Location: index.php#seminar");
+		exit;
+	}
+
+	// =========================================================================
+	// 2. PEMROSESAN FORM KONTAK UTS (TETAP DIPERTAHANKAN BERBASIS SESSION)
+	// =========================================================================
 	$nama = trim((string) ($_POST["nama"] ?? ""));
 	$email = trim((string) ($_POST["email"] ?? ""));
 	$semesterForm = trim((string) ($_POST["semester"] ?? ""));
@@ -12,56 +226,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 	$prodi = trim((string) ($_POST["prodi"] ?? ""));
 	$pesan = trim((string) ($_POST["pesan"] ?? ""));
 
-	// Checkbox dapat mengirimkan lebih dari satu nilai.
 	if (!is_array($minat)) {
 		$minat = [];
 	}
 
-	if (($_POST["form_type"] ?? "") === "seminar") {
-		$namaPeserta = trim((string) ($_POST["nama_peserta"] ?? ""));
-		$nimPeserta = trim((string) ($_POST["nim_peserta"] ?? ""));
-		$prodiPeserta = trim((string) ($_POST["prodi_peserta"] ?? ""));
-		$pilihanSeminar = trim((string) ($_POST["pilihan_seminar"] ?? ""));
-		$alasanSeminar = trim((string) ($_POST["alasan_seminar"] ?? ""));
-
-		$daftarSeminarValid = ["Artificial Intelligence", "Web Development", "Cyber Security", "Data Analytics"];
-		$daftarProdiValid = ["SI", "TI"];
-		$errorsSeminar = [];
-
-		if (mb_strlen($namaPeserta) < 3) {
-			$errorsSeminar[] = "Nama peserta wajib diisi minimal 3 karakter.";
-		}
-		if ($nimPeserta === "" || !ctype_digit($nimPeserta)) {
-			$errorsSeminar[] = "NIM wajib diisi dan hanya boleh berisi angka.";
-		}
-		if (!in_array($prodiPeserta, $daftarProdiValid, true)) {
-			$errorsSeminar[] = "Program studi tidak valid.";
-		}
-		if (!in_array($pilihanSeminar, $daftarSeminarValid, true)) {
-			$errorsSeminar[] = "Pilihan seminar tidak valid.";
-		}
-		if (mb_strlen($alasanSeminar) < 10) {
-			$errorsSeminar[] = "Alasan mengikuti seminar minimal 10 karakter.";
-		}
-
-		if (empty($errorsSeminar)) {
-			$_SESSION["seminar_data"] = [
-				"nama_peserta" => $namaPeserta,
-				"nim_peserta" => $nimPeserta,
-				"prodi_peserta" => $prodiPeserta,
-				"pilihan_seminar" => $pilihanSeminar,
-				"alasan_seminar" => $alasanSeminar,
-			];
-			unset($_SESSION["seminar_errors"]);
-		} else {
-			$_SESSION["seminar_errors"] = $errorsSeminar;
-		}
-
-		header("Location: index.php#seminar");
-		exit;
-	}
-
-	// Menyimpan setiap nilai formulir ke dalam session secara terpisah.
 	$_SESSION["nama"] = $nama;
 	$_SESSION["email"] = $email;
 	$_SESSION["semester"] = $semesterForm;
@@ -71,14 +239,32 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 	$_SESSION["prodi"] = $prodi;
 	$_SESSION["pesan"] = $pesan;
 
-	// PRG: mencegah pengiriman POST berulang ketika halaman dimuat ulang.
 	header("Location: index.php#contact");
 	exit;
 }
 
-// Mengamankan data sebelum ditampilkan kembali ke halaman HTML.
-// P6: PHP dasar dan pemrograman sisi peladen
-// Bagian 1: Variabel dan konstanta
+// =========================================================================
+// OPERASI READ DATA PENDAFTARAN SEMINAR DARI BASIS DATA
+// =========================================================================
+$sqlReadSeminar = "SELECT id, nama_peserta, nim_peserta, prodi_peserta, pilihan_seminar, alasan_seminar, created_at FROM `tbl_seminar_2611510008` ORDER BY id DESC";
+$resultReadSeminar = mysqli_query($conn, $sqlReadSeminar);
+
+$errorReadSeminar = "";
+$daftarSeminar = [];
+
+if (!$resultReadSeminar) {
+	$errorReadSeminar = "Gagal mengambil data pendaftaran seminar: " . mysqli_error($conn);
+} else {
+	while ($row = mysqli_fetch_assoc($resultReadSeminar)) {
+		$daftarSeminar[] = $row;
+	}
+	mysqli_free_result($resultReadSeminar);
+}
+
+// Penanda mode edit form seminar
+$isEditSeminar = (!empty($oldSeminar["id"]) && (int) $oldSeminar["id"] > 0);
+
+// P6: PHP dasar dan pemrograman sisi peladen (Data Profil Mahasiswa UTS)
 $nim = "0344300002";
 $namaMahasiswa = "Cantika Putih";
 $programStudi = "SI";
@@ -91,13 +277,11 @@ $catatanTambahan = null;
 const NAMA_MATA_KULIAH = "Pemrograman Web Dasar";
 const PROFIL_GITHUB = "satpamal";
 
-// Bagian 2: Operator
 $batasSemester = 8;
 $sisaSemester = $batasSemester - $semester;
 $semesterValid = $semester >= 1 && $semester <= $batasSemester;
 $statusSemester = ($semesterValid && $statusAktif) ? "Sesuai rentang" : "Perlu diperiksa";
 
-// Bagian 3: Percabangan if-elseif-else
 if ($semester < 3) {
 	$keteranganSemester = "Semester awal";
 } elseif ($semester <= 6) {
@@ -108,7 +292,6 @@ if ($semester < 3) {
 
 $namaProdi = ($programStudi == "SI") ? "Sistem Informasi" : (($programStudi == "TI") ? "Teknik Informatika" : "Lainnya");
 
-// Bagian 4: Percabangan switch-case-default
 switch ($programStudi) {
 	case "SI":
 		$fokusProgramStudi = "Sistem informasi dan proses bisnis";
@@ -126,7 +309,7 @@ switch ($programStudi) {
 <head>
 	<meta charset="UTF-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-	<title>Profil Mahasiswa</title>
+	<title>Profil Mahasiswa - Pendaftaran Seminar Teknologi</title>
 	<link rel="stylesheet" href="style.css" />
 </head>
 
@@ -159,7 +342,7 @@ switch ($programStudi) {
 	<main>
 		<section id="home">
 			<h2>Selamat Datang</h2>
-			<p>Halo, saya <strong><?php echo $namaMahasiswa; ?></strong>. Saya sedang mempelajari matakuliah <strong><?php print NAMA_MATA_KULIAH; ?></strong> pada tahun akademik <?php echo $tahunAkademik; ?>.</p>
+			<p>Halo, saya <strong><?= bersihkan($namaMahasiswa); ?></strong>. Saya sedang mempelajari matakuliah <strong><?= bersihkan(NAMA_MATA_KULIAH); ?></strong> pada tahun akademik <?= bersihkan($tahunAkademik); ?>.</p>
 
 			<img src="img/foto-profil.jpg" alt="Foto profil Nama Mahasiswa" />
 		</section>
@@ -169,19 +352,18 @@ switch ($programStudi) {
 
 			<article>
 				<h3>Profil Singkat</h3>
-				<p>Program Studi: <?php echo $namaProdi . " (" . $programStudi . ")"; ?></p>
-				<p>Fokus program studi: <?php echo $fokusProgramStudi; ?></p>
-				<p>Status mahasiswa: <?php echo $statusAktif ? "Aktif" : "Tidak aktif"; ?></p>
-				<p>Semester: <?php echo $semester . " (" . $keteranganSemester . ")"; ?></p>
-				<p>Sisa semester hingga batas: <?php echo $sisaSemester; ?></p>
-				<p>Pemeriksaan rentang semester: <?php echo $statusSemester; ?></p>
-				<p>IPK: <?php echo number_format($ipk, 2, ',', '.'); ?></p>
-				<p>Catatan tambahan: <?php echo $catatanTambahan === null ? "Belum ada" : $catatanTambahan; ?></p>
+				<p>Program Studi: <?= bersihkan($namaProdi . " (" . $programStudi . ")"); ?></p>
+				<p>Fokus program studi: <?= bersihkan($fokusProgramStudi); ?></p>
+				<p>Status mahasiswa: <?= $statusAktif ? "Aktif" : "Tidak aktif"; ?></p>
+				<p>Semester: <?= bersihkan($semester . " (" . $keteranganSemester . ")"); ?></p>
+				<p>Sisa semester hingga batas: <?= bersihkan((string) $sisaSemester); ?></p>
+				<p>Pemeriksaan rentang semester: <?= bersihkan($statusSemester); ?></p>
+				<p>IPK: <?= number_format($ipk, 2, ',', '.'); ?></p>
+				<p>Catatan tambahan: <?= $catatanTambahan === null ? "Belum ada" : bersihkan($catatanTambahan); ?></p>
 
 				<h3>Target Belajar (Perulangan for)</h3>
 				<ol>
 					<?php
-					// Perulangan for tanpa array; materi larik dibahas pada P9.
 					for ($i = 1; $i <= 5; $i++) {
 						echo "<li>Target belajar ke-" . $i . ": ";
 						switch ($i) {
@@ -212,7 +394,7 @@ switch ($programStudi) {
 					$nomorSemester = 1;
 					while ($nomorSemester <= 3) {
 						echo "<li>Semester " . $nomorSemester . "</li>";
-						$nomorSemester++; // operator penugasan
+						$nomorSemester++;
 					}
 					?>
 				</ol>
@@ -224,14 +406,13 @@ switch ($programStudi) {
 
 			<p>
 				Kunjungi
-				<a target="_blank" href="https://github.com/<?= PROFIL_GITHUB ?>">profil GitHub saya</a>.
+				<a target="_blank" href="https://github.com/<?= bersihkan(PROFIL_GITHUB); ?>">profil GitHub saya</a>.
 			</p>
 
 			<form id="contactForm" class="js-contact-form" data-validation="contact" action="index.php" method="post" novalidate>
 				<input type="hidden" name="form_type" value="contact" />
 				<div class="form-group">
 					<label for="nama">Nama Lengkap</label><br />
-
 					<input
 						class="input-form"
 						type="text"
@@ -245,25 +426,21 @@ switch ($programStudi) {
 
 				<div class="form-group">
 					<label for="email">Email</label><br />
-
 					<input class="input-form" type="email" id="email" name="email" placeholder="nama@email.com" required />
 				</div>
 
 				<div class="form-group">
 					<label for="semester">Semester</label><br />
-
 					<input class="input-form" type="number" id="semester" name="semester" min="1" max="14" required />
 				</div>
 
 				<div class="form-group">
 					<label for="tanggal">Tanggal Kunjungan</label><br />
-
 					<input class="input-form" type="date" id="tanggal" name="tanggal" required />
 				</div>
 
 				<div class="form-group">
 					<p>Jenis Pesan</p>
-
 					<input type="radio" id="pertanyaan" name="jenis_pesan" value="pertanyaan" required />
 					<label for="pertanyaan">Pertanyaan</label>
 
@@ -273,7 +450,6 @@ switch ($programStudi) {
 
 				<div class="form-group">
 					<p>Topik yang Diminati</p>
-
 					<input type="checkbox" id="minat-html" name="minat[]" value="HTML" />
 					<label for="minat-html">HTML</label>
 
@@ -283,7 +459,6 @@ switch ($programStudi) {
 
 				<div class="form-group">
 					<label for="prodi">Program Studi</label><br />
-
 					<select class="input-form" id="prodi" name="prodi" required>
 						<option value="">-- Pilih Program Studi --</option>
 						<option value="SI">Sistem Informasi</option>
@@ -293,7 +468,6 @@ switch ($programStudi) {
 
 				<div class="form-group">
 					<label for="pesan">Pesan</label><br />
-
 					<textarea
 						class="input-form"
 						id="pesan"
@@ -311,42 +485,77 @@ switch ($programStudi) {
 			<?php if (isset($_SESSION["nama"])): ?>
 				<article id="hasilKontak" class="submission-result" aria-live="polite">
 					<h3>Data Formulir yang Dikirim</h3>
-					<p><strong>Nama Lengkap:</strong> <?= htmlspecialchars($_SESSION["nama"] ?? "", ENT_QUOTES, "UTF-8") ?></p>
-					<p><strong>Email:</strong> <?= htmlspecialchars($_SESSION["email"] ?? "", ENT_QUOTES, "UTF-8") ?></p>
-					<p><strong>Semester:</strong> <?= htmlspecialchars($_SESSION["semester"] ?? "", ENT_QUOTES, "UTF-8") ?></p>
-					<p><strong>Tanggal Kunjungan:</strong> <?= htmlspecialchars($_SESSION["tanggal"] ?? "", ENT_QUOTES, "UTF-8") ?></p>
-					<p><strong>Jenis Pesan:</strong> <?= htmlspecialchars($_SESSION["jenis_pesan"] ?? "", ENT_QUOTES, "UTF-8") ?></p>
+					<p><strong>Nama Lengkap:</strong> <?= bersihkan($_SESSION["nama"] ?? ""); ?></p>
+					<p><strong>Email:</strong> <?= bersihkan($_SESSION["email"] ?? ""); ?></p>
+					<p><strong>Semester:</strong> <?= bersihkan($_SESSION["semester"] ?? ""); ?></p>
+					<p><strong>Tanggal Kunjungan:</strong> <?= bersihkan($_SESSION["tanggal"] ?? ""); ?></p>
+					<p><strong>Jenis Pesan:</strong> <?= bersihkan($_SESSION["jenis_pesan"] ?? ""); ?></p>
 					<p><strong>Topik yang Diminati:</strong>
-						<?= htmlspecialchars(implode(", ", $_SESSION["minat"] ?? []), ENT_QUOTES, "UTF-8") ?>
+						<?= bersihkan(implode(", ", $_SESSION["minat"] ?? [])); ?>
 					</p>
-					<p><strong>Program Studi:</strong> <?= htmlspecialchars($_SESSION["prodi"] ?? "", ENT_QUOTES, "UTF-8") ?></p>
-					<p><strong>Pesan:</strong> <?= nl2br(htmlspecialchars($_SESSION["pesan"] ?? "", ENT_QUOTES, "UTF-8")) ?></p>
+					<p><strong>Program Studi:</strong> <?= bersihkan($_SESSION["prodi"] ?? ""); ?></p>
+					<p><strong>Pesan:</strong> <?= nl2br(bersihkan($_SESSION["pesan"] ?? "")); ?></p>
 				</article>
 			<?php endif; ?>
 		</section>
 
 		<section id="seminar">
-			<h2>Pendaftaran Seminar Teknologi</h2>
+			<h2><?= $isEditSeminar ? "Ubah Data Pendaftaran Seminar Teknologi" : "Pendaftaran Seminar Teknologi"; ?></h2>
+
+			<!-- Flash Message Berbasis Session -->
+			<?php if ($flashSeminarSuccess !== ""): ?>
+				<p class="form-feedback-success" role="status" aria-live="polite">
+					<?= bersihkan($flashSeminarSuccess); ?>
+				</p>
+			<?php endif; ?>
+
+			<?php if ($flashSeminarError !== ""): ?>
+				<p class="form-feedback-error" role="alert" aria-live="polite">
+					<?= bersihkan($flashSeminarError); ?>
+				</p>
+			<?php endif; ?>
 
 			<form id="seminarForm" class="js-seminar-form" action="index.php" method="post" novalidate>
 				<input type="hidden" name="form_type" value="seminar" />
+				<input type="hidden" name="aksi_seminar" value="<?= $isEditSeminar ? "update" : "create"; ?>" />
+				<?php if ($isEditSeminar): ?>
+					<input type="hidden" name="id" value="<?= bersihkan((string) $oldSeminar["id"]); ?>" />
+				<?php endif; ?>
 
 				<div class="form-group">
 					<label for="nama_peserta">Nama Peserta</label><br />
-					<input class="input-form" type="text" id="nama_peserta" name="nama_peserta" placeholder="Masukkan nama peserta" minlength="3" maxlength="50" required />
+					<input
+						class="input-form"
+						type="text"
+						id="nama_peserta"
+						name="nama_peserta"
+						value="<?= bersihkan($oldSeminar["nama_peserta"] ?? ""); ?>"
+						placeholder="Masukkan nama peserta"
+						minlength="3"
+						maxlength="50"
+						required />
 				</div>
 
 				<div class="form-group">
 					<label for="nim_peserta">NIM</label><br />
-					<input class="input-form" type="text" id="nim_peserta" name="nim_peserta" placeholder="Masukkan NIM (contoh: 211510008)" pattern="[0-9]{8,12}" maxlength="12" required />
+					<input
+						class="input-form"
+						type="text"
+						id="nim_peserta"
+						name="nim_peserta"
+						value="<?= bersihkan($oldSeminar["nim_peserta"] ?? ""); ?>"
+						placeholder="Masukkan NIM (contoh: 2611510008)"
+						pattern="[0-9]{8,12}"
+						maxlength="12"
+						required />
 				</div>
 
 				<div class="form-group">
 					<label for="prodi_peserta">Program Studi</label><br />
 					<select class="input-form" id="prodi_peserta" name="prodi_peserta" required>
 						<option value="">-- Pilih Program Studi --</option>
-						<option value="SI">Sistem Informasi</option>
-						<option value="TI">Teknik Informatika</option>
+						<option value="SI" <?= (($oldSeminar["prodi_peserta"] ?? "") === "SI") ? "selected" : ""; ?>>Sistem Informasi</option>
+						<option value="TI" <?= (($oldSeminar["prodi_peserta"] ?? "") === "TI") ? "selected" : ""; ?>>Teknik Informatika</option>
 					</select>
 				</div>
 
@@ -354,51 +563,70 @@ switch ($programStudi) {
 					<label for="pilihan_seminar">Pilihan Seminar</label><br />
 					<select class="input-form" id="pilihan_seminar" name="pilihan_seminar" required>
 						<option value="">-- Pilih Topik Seminar --</option>
-						<option value="Artificial Intelligence">Artificial Intelligence</option>
-						<option value="Web Development">Web Development</option>
-						<option value="Cyber Security">Cyber Security</option>
-						<option value="Data Analytics">Data Analytics</option>
+						<option value="Artificial Intelligence" <?= (($oldSeminar["pilihan_seminar"] ?? "") === "Artificial Intelligence") ? "selected" : ""; ?>>Artificial Intelligence</option>
+						<option value="Web Development" <?= (($oldSeminar["pilihan_seminar"] ?? "") === "Web Development") ? "selected" : ""; ?>>Web Development</option>
+						<option value="Cyber Security" <?= (($oldSeminar["pilihan_seminar"] ?? "") === "Cyber Security") ? "selected" : ""; ?>>Cyber Security</option>
+						<option value="Data Analytics" <?= (($oldSeminar["pilihan_seminar"] ?? "") === "Data Analytics") ? "selected" : ""; ?>>Data Analytics</option>
 					</select>
 				</div>
 
 				<div class="form-group">
 					<label for="alasan_seminar">Alasan Mengikuti Seminar</label><br />
-					<textarea class="input-form" id="alasan_seminar" name="alasan_seminar" minlength="10" maxlength="300" placeholder="Tuliskan alasan Anda mengikuti seminar ini" required></textarea>
+					<textarea
+						class="input-form"
+						id="alasan_seminar"
+						name="alasan_seminar"
+						minlength="10"
+						maxlength="300"
+						placeholder="Tuliskan alasan Anda mengikuti seminar ini"
+						required><?= bersihkan($oldSeminar["alasan_seminar"] ?? ""); ?></textarea>
 				</div>
 
-				<button type="submit">Kirim</button>
-				<button type="reset">Batal</button>
+				<button type="submit"><?= $isEditSeminar ? "Perbarui Data" : "Kirim"; ?></button>
+				<?php if ($isEditSeminar): ?>
+					<a href="index.php#seminar" class="btn-batal-edit">Batal Ubah</a>
+				<?php else: ?>
+					<button type="reset">Batal</button>
+				<?php endif; ?>
 				<p id="seminarFeedback" class="form-feedback" aria-live="polite"></p>
 			</form>
 
-			<?php if (!empty($_SESSION["seminar_errors"])): ?>
-				<article class="submission-result" aria-live="polite">
-					<h3>Terjadi Kesalahan Input:</h3>
-					<ul>
-						<?php foreach ($_SESSION["seminar_errors"] as $err): ?>
-							<li><?= htmlspecialchars($err, ENT_QUOTES, "UTF-8") ?></li>
-						<?php endforeach; ?>
-					</ul>
-				</article>
-				<?php unset($_SESSION["seminar_errors"]); ?>
-			<?php endif; ?>
+			<!-- Operasi READ: Menampilkan Seluruh Data Pendaftaran Seminar dari Basis Data -->
+			<section id="daftarSeminar" aria-live="polite">
+				<h3>Daftar Peserta Seminar Teknologi (Basis Data)</h3>
 
-			<?php if (isset($_SESSION["seminar_data"])): ?>
-				<?php $seminarData = $_SESSION["seminar_data"]; ?>
-				<article id="hasilSeminar" class="submission-result" aria-live="polite">
-					<h3>Data Pendaftaran Seminar Berhasil Dikirim</h3>
-					<p><strong>Nama Peserta:</strong> <?= htmlspecialchars($seminarData["nama_peserta"], ENT_QUOTES, "UTF-8") ?></p>
-					<p><strong>NIM:</strong> <?= htmlspecialchars($seminarData["nim_peserta"], ENT_QUOTES, "UTF-8") ?></p>
-					<p><strong>Program Studi:</strong> <?= htmlspecialchars($seminarData["prodi_peserta"], ENT_QUOTES, "UTF-8") ?></p>
-					<p><strong>Pilihan Seminar:</strong> <?= htmlspecialchars($seminarData["pilihan_seminar"], ENT_QUOTES, "UTF-8") ?></p>
-					<p><strong>Alasan Mengikuti Seminar:</strong> <?= nl2br(htmlspecialchars($seminarData["alasan_seminar"], ENT_QUOTES, "UTF-8")) ?></p>
-				</article>
-			<?php endif; ?>
+				<?php if ($errorReadSeminar !== ""): ?>
+					<p class="form-feedback-error"><?= bersihkan($errorReadSeminar); ?></p>
+				<?php elseif (count($daftarSeminar) === 0): ?>
+					<p>Belum ada data pendaftaran seminar yang tersimpan di basis data.</p>
+				<?php else: ?>
+					<?php $no = 1; ?>
+					<?php foreach ($daftarSeminar as $peserta): ?>
+						<article class="submission-result seminar-card">
+							<h4>Peserta #<?= $no++; ?></h4>
+							<div class="card-actions">
+								<a href="index.php?edit_seminar=<?= (int) $peserta["id"]; ?>#seminar" class="btn-edit">Ubah</a>
+								<form action="index.php" method="post" class="inline-delete-form" onsubmit="return confirm('Yakin ingin menghapus data pendaftaran peserta ini?');">
+									<input type="hidden" name="form_type" value="seminar" />
+									<input type="hidden" name="aksi_seminar" value="delete" />
+									<input type="hidden" name="id" value="<?= (int) $peserta["id"]; ?>" />
+									<button type="submit" class="btn-delete">Hapus</button>
+								</form>
+							</div>
+							<p><strong>Nama Peserta:</strong> <?= bersihkan($peserta["nama_peserta"]); ?></p>
+							<p><strong>NIM:</strong> <?= bersihkan($peserta["nim_peserta"]); ?></p>
+							<p><strong>Program Studi:</strong> <?= bersihkan($peserta["prodi_peserta"] === "SI" ? "Sistem Informasi (SI)" : "Teknik Informatika (TI)"); ?></p>
+							<p><strong>Pilihan Seminar:</strong> <?= bersihkan($peserta["pilihan_seminar"]); ?></p>
+							<p><strong>Alasan Mengikuti Seminar:</strong> <?= nl2br(bersihkan($peserta["alasan_seminar"])); ?></p>
+						</article>
+					<?php endforeach; ?>
+				<?php endif; ?>
+			</section>
 		</section>
 	</main>
 
 	<footer>
-		<p>&copy; <?= date("Y") ?> <?php echo $namaMahasiswa; ?> [<?= $nim ?>]</p>
+		<p>&copy; <?= date("Y"); ?> <?= bersihkan($namaMahasiswa); ?> [<?= bersihkan($nim); ?>]</p>
 	</footer>
 	<script src="script.js"></script>
 </body>
